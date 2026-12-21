@@ -27,7 +27,10 @@ extend-ignore-re = [
     "FOF;",
     '"nd",',
     'GTI',
-    'ND'
+    'ND',
+    'strin\|',
+    '"strin"',
+    'tru<cursor>'
 ]
 
 [default.extend-words]
