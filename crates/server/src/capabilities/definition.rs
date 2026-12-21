@@ -9,7 +9,7 @@ use crate::domain::Range;
 use crate::domain::SymbolLocation;
 use crate::semantic_index::SymbolKind;
 use crate::symbol_resolution::{
-    constant_name_span, declared_member_at, members_at, methods_at, resolved_symbol_name, same_name,
+    constant_name_span, declared_member_at, keyword_class_at, members_at, methods_at, resolved_symbol_name, same_name,
 };
 
 impl Server {
@@ -48,8 +48,13 @@ impl Server {
         let Some(analysis) = self.file_analysis_for(file_id) else { return Vec::new() };
         let index = analysis.semantic();
         let Some(occurrence) = index.at_offset(offset) else {
-            return crate::capabilities::rename::phpdoc_class_at(self, file_id, offset)
-                .and_then(|(name, _)| self.codebase().get_class_like(name.as_bytes()))
+            let keyword = self.database().get(&file_id).ok().and_then(|file| {
+                let tokens = self.lex(&file);
+                keyword_class_at(self.codebase(), &file, &analysis, &tokens, offset).map(|(class, _)| class.name)
+            });
+            return keyword
+                .or_else(|| crate::capabilities::rename::phpdoc_class_at(self, file_id, offset).map(|(name, _)| name))
+                .and_then(|name| self.codebase().get_class_like(name.as_bytes()))
                 .map(|meta| meta.name_span.unwrap_or(meta.span))
                 .map(|span| SymbolLocation {
                     file: span.file_id,

@@ -5,6 +5,7 @@ use mago_analyzer::artifacts::editor::MemberReference;
 use mago_analyzer::artifacts::editor::MethodReference;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::metadata::CodebaseMetadata;
+use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::constant::ConstantMetadata;
 use mago_codex::metadata::function_like::FunctionLikeMetadata;
 use mago_codex::metadata::parameter::FunctionLikeParameterMetadata;
@@ -13,8 +14,13 @@ use mago_database::file::File;
 use mago_database::file::FileId;
 use mago_span::Position;
 use mago_span::Span;
+use mago_syntax::token::Token;
+use mago_syntax::token::TokenKind;
 
 use crate::Range;
+use crate::call_analysis::lexical_class;
+use crate::file_analysis::FileAnalysis;
+use crate::lookup::is_trivia;
 use crate::semantic_index::BindingKind;
 use crate::semantic_index::Occurrence;
 use crate::semantic_index::ScopeKind;
@@ -214,6 +220,43 @@ fn named_function<'a>(codebase: &'a CodebaseMetadata, file: &File, scope: Range)
             function.span.file_id == file.id
                 && Range::new(function.span.start.offset, function.span.end.offset) == scope
         })
+}
+
+/// The class that a `self`, `static`, or `parent` keyword at `offset` names, and the keyword's range.
+pub(crate) fn keyword_class_at<'a>(
+    codebase: &'a CodebaseMetadata,
+    file: &File,
+    analysis: &FileAnalysis,
+    tokens: &[Token<'_>],
+    offset: u32,
+) -> Option<(&'a ClassLikeMetadata, Range)> {
+    let index = tokens.partition_point(|token| token.start.offset <= offset).checked_sub(1)?;
+    let token = &tokens[index];
+    let range = Range::new(token.start.offset, token.start.offset + token.value.len() as u32);
+    if !range.contains(offset) {
+        return None;
+    }
+
+    let next = tokens[index + 1..].iter().find(|token| !is_trivia(token.kind)).map(|token| token.kind);
+    let previous = tokens[..index].iter().rfind(|token| !is_trivia(token.kind)).map(|token| token.kind);
+    let class = match token.kind {
+        TokenKind::Self_ => lexical_class(codebase, file, analysis, offset)?,
+        TokenKind::Parent => {
+            codebase.get_class_like(lexical_class(codebase, file, analysis, offset)?.direct_parent_class?.as_bytes())?
+        }
+        TokenKind::Static
+            if next == Some(TokenKind::ColonColon)
+                || matches!(
+                    previous,
+                    Some(TokenKind::New | TokenKind::Instanceof | TokenKind::Colon | TokenKind::Pipe)
+                ) && !matches!(next, Some(TokenKind::Function | TokenKind::Fn | TokenKind::Variable)) =>
+        {
+            lexical_class(codebase, file, analysis, offset)?
+        }
+        _ => return None,
+    };
+
+    Some((class, range))
 }
 
 #[cfg(test)]

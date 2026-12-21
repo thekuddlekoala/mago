@@ -13,6 +13,7 @@ use crate::domain::Range;
 use crate::domain::{HoverEntry, HoverInfo};
 use crate::method_presentation::MethodPresentation;
 use crate::semantic_index::SymbolKind as NameKind;
+use crate::symbol_resolution::keyword_class_at;
 use crate::symbol_resolution::members_at;
 use crate::symbol_resolution::methods_at;
 use crate::symbol_resolution::parameter_at;
@@ -63,6 +64,11 @@ impl Server {
             return Some(HoverInfo { entries: vec![entry], range: Range::new(span.0, span.1) });
         }
         let Some(occurrence) = analysis.semantic().at_offset(offset) else {
+            let tokens = self.lex(&file);
+            if let Some((class, range)) = keyword_class_at(self.codebase(), &file, &analysis, &tokens, offset) {
+                return Some(HoverInfo { entries: vec![description::class_like(self, class)], range });
+            }
+
             if let Some((name, range)) = crate::capabilities::rename::phpdoc_class_at(self, file.id, offset) {
                 let entry = description::class_like(self, self.codebase().get_class_like(name.as_bytes())?);
                 return Some(HoverInfo { entries: vec![entry], range });

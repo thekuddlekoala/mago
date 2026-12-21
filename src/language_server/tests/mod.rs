@@ -43,6 +43,7 @@ mod highlights;
 mod incomplete;
 mod initialize;
 mod inlay_hints;
+mod keyword_navigation;
 mod lifecycle;
 mod member_hover;
 mod member_rename;
