@@ -12,8 +12,8 @@ impl DocumentQuery<'_> {
             return CompletionResponse::CompletionItemList(Vec::new());
         };
 
-        let after_space = context.is_some_and(|context| context.trigger_character.as_deref() == Some(" "));
-        let items = self.workspace.core.server.get_completion(self.file.id, offset, after_space);
+        let trigger = context.and_then(|context| context.trigger_character).and_then(|text| text.chars().next());
+        let items = self.workspace.core.server.get_completion(self.file.id, offset, trigger);
 
         codec::completion(
             &self.file,

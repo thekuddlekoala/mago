@@ -17,6 +17,7 @@ mod code_action_protocol;
 mod code_action_ranges;
 mod code_lens;
 mod completion;
+mod completion_array_keys;
 mod completion_builtins;
 mod completion_constructors;
 mod completion_contexts;

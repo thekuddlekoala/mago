@@ -82,7 +82,16 @@ pub fn server_capabilities(config: &super::ServerConfig) -> ServerCapabilities {
         }),
         completion_provider: Some(CompletionOptions {
             resolve_provider: Some(false),
-            trigger_characters: Some(vec!["$".into(), ":".into(), "\\".into(), ">".into(), " ".into()]),
+            trigger_characters: Some(vec![
+                "$".into(),
+                ":".into(),
+                "\\".into(),
+                ">".into(),
+                " ".into(),
+                "[".into(),
+                "'".into(),
+                "\"".into(),
+            ]),
             all_commit_characters: None,
             work_done_progress_options: WorkDoneProgressOptions::default(),
             completion_item: None,

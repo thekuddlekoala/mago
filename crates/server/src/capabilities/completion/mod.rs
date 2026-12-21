@@ -1,6 +1,7 @@
 //! `get_completion`: context-sensitive completion candidates.
 //!
 //! Completion contexts:
+//! - **Array key** (`$value[<prefix>` or `$value['<prefix>`): keys of a known array shape.
 //! - **Variable** (`$<prefix>`): variables in the enclosing function scope.
 //! - **Instance member** (`$obj-><prefix>`): receiver type comes from analyzer
 //!   artifacts; methods, properties, and constants of the hierarchy are offered.
@@ -10,6 +11,7 @@
 //! - **Qualified** (`Foo\<prefix>`, `\<prefix>`): namespace-scoped symbol search.
 //! - **Import target**: global names of the imported kind, without call syntax.
 
+mod array_keys;
 mod context;
 mod edit;
 mod imports;
@@ -37,12 +39,22 @@ const MAX_RESULTS: usize = 50;
 const CANDIDATE_LIMIT: usize = MAX_RESULTS + 1;
 
 impl Server {
-    /// Completion candidates for the cursor at `offset` in `file_id`.
-    /// A typed space offers only declaration templates unless a name keyword precedes it.
+    /// Completion candidates for the cursor at `offset` in `file_id`, typed after `trigger` if any.
+    /// A typed space offers only declaration templates unless a name keyword precedes it,
+    /// and a typed `[` or quote offers only array keys.
     /// The list is incomplete when it was cut at the result limit or when further typing can widen it.
-    pub fn get_completion(&mut self, file_id: FileId, offset: u32, after_space: bool) -> CompletionList {
+    pub fn get_completion(&mut self, file_id: FileId, offset: u32, trigger: Option<char>) -> CompletionList {
         let Ok(file) = self.database().get(&file_id) else { return CompletionList::default() };
         let tokens = self.lex(&file);
+        if let Some(analysis) = self.file_analysis_for(file_id)
+            && let Some(keys) = array_keys::complete(self, &file, &tokens, &analysis, offset)
+        {
+            return limit(keys);
+        }
+        if matches!(trigger, Some('[' | '\'' | '"')) {
+            return CompletionList::default();
+        }
+        let after_space = trigger == Some(' ');
         if !site::allows_completion(&tokens, offset) {
             return CompletionList::default();
         }
