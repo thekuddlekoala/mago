@@ -71,7 +71,7 @@ impl UriFilePath for Uri {
             if host.is_empty() {
                 return Some(Cow::Owned(PathBuf::from(path.to_string_lossy().get(1..)?)));
             }
-            return Some(Cow::Owned(Path::new(&format!("{host}:")).components().chain(path.components()).collect()));
+            Some(Cow::Owned(Path::new(&format!("{host}:")).components().chain(path.components()).collect()))
         }
         #[cfg(not(windows))]
         Some(path)
