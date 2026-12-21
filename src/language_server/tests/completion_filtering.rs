@@ -178,7 +178,7 @@ async fn small_lists_are_complete() {
         controller("new \\App\\|"),
         controller("\\App\\Other\\Resp|"),
         "<?php\n\nnamespace App\\Http;\n\nuse App\\|;\n".to_owned(),
-        "<?php\n\nfunction make(): strin| {}\n".to_owned(),
+        "<?php\n\nfunction make(): Stringab| {}\n".to_owned(),
     ] {
         let completion = session.complete(&marked).await;
         assert!(!completion.items().is_empty(), "{marked}: {}", completion.result);

@@ -431,11 +431,11 @@ function inspect(Greeter $base, Child $child, Overridden $overridden, Native $na
         let help = h.at("textDocument/signatureHelp", "a.php", position.line, position.character).await;
         assert_eq!(help["signatures"].as_array().unwrap().len(), 1, "{call}: {help}");
         if matches!(call, "$native->greet(" | "$nativeChild->greet(" | "$undocumented->greet(") {
-            // The class tag still supplies the type contract; only docs come from the native declaration.
+            // The real parameters and the tag's return type form the contract; docs come from the native declaration.
             for signature in
                 [item["detail"].as_str().unwrap(), help["signatures"][0]["label"].as_str().unwrap(), hover_text]
             {
-                assert!(signature.contains("greet(string $name): string"), "{call}: {signature}");
+                assert!(signature.contains("greet(mixed $name): string"), "{call}: {signature}");
             }
         }
         for document in [&item["documentation"], &help["signatures"][0]["documentation"]] {
@@ -481,7 +481,7 @@ function inspect(Native $native, Child $child): void {
     $full(name: 'd');
     $partial = $child->farewell(name: ?);
     $partial(name: 'e');
-    $native->mismatch(name: 'f');
+    $native->mismatch(other: 'f');
     $native->undocumented(name: 'g');
 }
 ";
@@ -501,23 +501,23 @@ function inspect(Native $native, Child $child): void {
         let item = menu["items"].as_array().unwrap().iter().find(|item| item["label"] == name).unwrap();
         assert!(item["documentation"]["value"].as_str().unwrap().contains(expected), "{item}");
     }
-    for (call, expected) in [
-        ("$native->greet(name:", Some("First **name**.")),
-        ("$native->farewell(name:", Some("Last **name**.")),
-        ("$child->greet(name:", Some("First **name**.")),
-        ("$full(name:", Some("First **name**.")),
-        ("$child->farewell(name:", Some("Last **name**.")),
-        ("$partial(name:", Some("Last **name**.")),
-        ("$native->mismatch(name:", None),
-        ("$native->undocumented(name:", None),
+    for (call, parameter, expected) in [
+        ("$native->greet(name:", "name", Some("First **name**.")),
+        ("$native->farewell(name:", "name", Some("Last **name**.")),
+        ("$child->greet(name:", "name", Some("First **name**.")),
+        ("$full(name:", "name", Some("First **name**.")),
+        ("$child->farewell(name:", "name", Some("Last **name**.")),
+        ("$partial(name:", "name", Some("Last **name**.")),
+        ("$native->mismatch(other:", "other", Some("Wrong parameter.")),
+        ("$native->undocumented(name:", "name", None),
     ] {
-        let item = complete(&mut h, source, call.trim_end_matches(':'), "name:").await;
-        assert_eq!(item["detail"], "string $name", "{call}: {item}");
+        let item = complete(&mut h, source, call.trim_end_matches(':'), &format!("{parameter}:")).await;
+        assert_eq!(item["detail"], format!("mixed ${parameter}"), "{call}: {item}");
         let position = position_at_offset(&file, (source.find(call).unwrap() + call.len() - 2) as u32);
         let hover = h.at("textDocument/hover", "a.php", position.line, position.character).await;
-        let declaration = "```php\nstring $name\n```";
+        let declaration = format!("```php\nmixed ${parameter}\n```");
         let expected_hover =
-            expected.map_or_else(|| declaration.to_owned(), |text| format!("{declaration}\n\n---\n\n{text}"));
+            expected.map_or_else(|| declaration.clone(), |text| format!("{declaration}\n\n---\n\n{text}"));
         assert_eq!(hover["contents"]["value"], expected_hover, "{call}: {hover}");
         assert_eq!(
             item["documentation"],
