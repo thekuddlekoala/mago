@@ -14,7 +14,7 @@ use tikv_jemallocator::Jemalloc;
 #[unsafe(export_name = "_rjem_malloc_conf")]
 static MALLOC_CONF: Option<&'static c_char> = Some(unsafe {
     // SAFETY: The C string has static storage and a trailing NUL.
-    &*c"narenas:1,tcache:false,dirty_decay_ms:0,muzzy_decay_ms:0,retain:false".as_ptr()
+    &*c"narenas:1,dirty_decay_ms:0,muzzy_decay_ms:0,retain:false".as_ptr()
 });
 
 unsafe extern "C" {
