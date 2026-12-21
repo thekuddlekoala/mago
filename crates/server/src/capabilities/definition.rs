@@ -47,7 +47,17 @@ impl Server {
         }
         let Some(analysis) = self.file_analysis_for(file_id) else { return Vec::new() };
         let index = analysis.semantic();
-        let Some(occurrence) = index.at_offset(offset) else { return Vec::new() };
+        let Some(occurrence) = index.at_offset(offset) else {
+            return crate::capabilities::rename::phpdoc_class_at(self, file_id, offset)
+                .and_then(|(name, _)| self.codebase().get_class_like(name.as_bytes()))
+                .map(|meta| meta.name_span.unwrap_or(meta.span))
+                .map(|span| SymbolLocation {
+                    file: span.file_id,
+                    range: Range::new(span.start.offset, span.end.offset),
+                })
+                .into_iter()
+                .collect();
+        };
         let symbol = &index.symbols[occurrence.symbol as usize];
         if symbol.kind == SymbolKind::Variable {
             return index

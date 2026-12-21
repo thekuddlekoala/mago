@@ -22,7 +22,9 @@ mod tests;
 
 pub(crate) use names::invalid;
 use names::{identifier, valid_name};
+
 pub(super) use parameters::extend_properties;
+pub(crate) use phpdoc::class_at as phpdoc_class_at;
 
 pub(crate) const STALE: RenameRefusal = RenameRefusal::new(RefusalReason::Stale);
 pub(crate) const NO_SYMBOL: RenameRefusal = RenameRefusal::new(RefusalReason::NoSymbol);

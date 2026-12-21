@@ -63,6 +63,11 @@ impl Server {
             return Some(HoverInfo { entries: vec![entry], range: Range::new(span.0, span.1) });
         }
         let Some(occurrence) = analysis.semantic().at_offset(offset) else {
+            if let Some((name, range)) = crate::capabilities::rename::phpdoc_class_at(self, file.id, offset) {
+                let entry = description::class_like(self, self.codebase().get_class_like(name.as_bytes())?);
+                return Some(HoverInfo { entries: vec![entry], range });
+            }
+
             return literal::at(self, &file, &analysis, offset).or_else(|| parameters::argument(self, &file, offset));
         };
         let symbol = &analysis.semantic().symbols[occurrence.symbol as usize];

@@ -32,11 +32,14 @@ pub struct TypeHierarchyItem {
 }
 
 impl Server {
-    /// Prepare a hierarchy at a class-like declaration or reference.
+    /// Prepare a hierarchy at a class-like declaration or reference, in code or PHPDoc.
     pub fn prepare_type_hierarchy(&mut self, file: FileId, offset: u32) -> Option<TypeHierarchyItem> {
         let analysis = self.file_analysis_for(file)?;
         let index = analysis.semantic();
-        let occurrence = index.at_offset(offset)?;
+        let Some(occurrence) = index.at_offset(offset) else {
+            let (name, _) = crate::capabilities::rename::phpdoc_class_at(self, file, offset)?;
+            return self.type_hierarchy_item(name.as_bytes());
+        };
         let symbol = &index.symbols[occurrence.symbol as usize];
         if symbol.kind != IndexedKind::ClassLike {
             return None;

@@ -1,7 +1,17 @@
 //! Collect PHPDoc names from parsed types, leaving prose and literal values intact.
 
+use foldhash::HashSet;
+use mago_allocator::LocalArena;
+use mago_database::DatabaseReader;
+use mago_database::file::FileId;
 use mago_phpdoc_syntax::cst::r#type::Type;
 use mago_phpdoc_syntax::cst::{AssertPattern, Document, Identifier, TagValue, TemplateTagValue};
+use mago_phpdoc_syntax::parser::PHPDocParser;
+use mago_span::{Position, Span};
+use mago_syntax::token::TokenKind;
+use mago_word::Word;
+
+use crate::{Range, Server};
 
 mod bindings;
 mod edits;
@@ -26,6 +36,38 @@ impl<'arena> Name<'arena> {
     fn class(identifier: Identifier<'arena>) -> Self {
         Self { identifier, kind: NameKind::Class }
     }
+}
+
+/// The class-like named by the PHPDoc type at `offset`, and the range of that name.
+pub(crate) fn class_at(server: &mut Server, file_id: FileId, offset: u32) -> Option<(Word, Range)> {
+    let file = server.database().get(&file_id).ok()?;
+    let analysis = server.file_analysis_for(file_id)?;
+    let tokens = server.lex(&file);
+    let token = &tokens[tokens.partition_point(|token| token.start.offset <= offset).checked_sub(1)?];
+    if token.kind != TokenKind::DocBlockComment || offset >= token.start.offset + token.value.len() as u32 {
+        return None;
+    }
+    let arena = LocalArena::new();
+    let span = Span::new(file.id, token.start, Position::new(token.start.offset + token.value.len() as u32));
+    let document = PHPDocParser::parse_without_trivia(&arena, token.value, span);
+    let name = collect(&document, false)?.into_iter().find(|name| {
+        !matches!(name.kind, NameKind::Variable)
+            && name.identifier.span.start.offset <= offset
+            && offset <= name.identifier.span.end.offset
+    })?;
+    let resolved =
+        analysis.scope_at(token.start.offset).resolve_str(mago_names::kind::NameKind::Default, name.identifier.value).0;
+    let class = server.codebase().get_class_like(&resolved)?.name;
+    let mut bindings = bindings::by_file(server.codebase(), &HashSet::from_iter([file.id]));
+    let bindings = bindings.entry(file.id).or_default();
+    bindings.include_docblocks(&tokens);
+    if bindings.is_type_bound(&name, name.identifier.value)
+        || bindings::is_method_template(&name, name.identifier.value, &document)
+    {
+        return None;
+    }
+
+    Some((class, Range::new(name.identifier.span.start.offset, name.identifier.span.end.offset)))
 }
 
 pub(super) fn names<'arena>(document: &Document<'arena>) -> Option<Vec<Name<'arena>>> {

@@ -105,18 +105,24 @@ impl Server {
             locations.sort_unstable_by_key(|location| location.range.start);
             return locations;
         }
-        let Some(occurrence) = index.at_offset(offset) else { return Vec::new() };
-        let symbol = &index.symbols[occurrence.symbol as usize];
-        if symbol.kind == SymbolKind::Variable {
-            return index
-                .occurrences
-                .iter()
-                .filter(|entry| entry.symbol == occurrence.symbol && (include_declaration || !entry.declaration))
-                .map(|entry| SymbolLocation { file: file_id, range: entry.range })
-                .collect();
-        }
-        let Ok(file) = self.database().get(&file_id) else { return Vec::new() };
-        let name = resolved_symbol_name(self.codebase(), &file.contents, index, occurrence);
+        let (kind, name) = if let Some(occurrence) = index.at_offset(offset) {
+            let symbol = &index.symbols[occurrence.symbol as usize];
+            if symbol.kind == SymbolKind::Variable {
+                return index
+                    .occurrences
+                    .iter()
+                    .filter(|entry| entry.symbol == occurrence.symbol && (include_declaration || !entry.declaration))
+                    .map(|entry| SymbolLocation { file: file_id, range: entry.range })
+                    .collect();
+            }
+            let Ok(file) = self.database().get(&file_id) else { return Vec::new() };
+            (symbol.kind, resolved_symbol_name(self.codebase(), &file.contents, index, occurrence).to_vec())
+        } else if let Some((class, _)) = crate::capabilities::rename::phpdoc_class_at(self, file_id, offset) {
+            (SymbolKind::ClassLike, class.as_bytes().to_vec())
+        } else {
+            return Vec::new();
+        };
+        let name = name.as_slice();
 
         let candidates: Vec<_> =
             self.database().files().filter(|file| file.file_type == FileType::Host).map(|file| file.id).collect();
@@ -126,7 +132,7 @@ impl Server {
             let Ok(file) = self.database().get(&id) else { continue };
             let index = analysis.semantic();
             let candidate = |candidate: &crate::semantic_index::SymbolKey| {
-                candidate.kind == symbol.kind && may_refer_to(symbol.kind, &candidate.name, name)
+                candidate.kind == kind && may_refer_to(kind, &candidate.name, name)
             };
             if !index.symbols.iter().any(candidate) {
                 continue;
@@ -139,7 +145,7 @@ impl Server {
                         candidate(&index.symbols[entry.symbol as usize])
                             && (include_declaration || !entry.declaration)
                             && same_name(
-                                symbol.kind,
+                                kind,
                                 resolved_symbol_name(self.codebase(), &file.contents, index, entry),
                                 name,
                             )

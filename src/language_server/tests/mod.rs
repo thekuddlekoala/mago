@@ -48,6 +48,7 @@ mod member_hover;
 mod member_rename;
 mod metadata_only;
 mod navigation;
+mod phpdoc_navigation;
 mod phpdoc_rendering;
 mod property_documentation;
 mod providers;
